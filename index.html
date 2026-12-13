@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ww1cron" />
+  <meta name="application-name" content="ww1cron" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#1a1008" />
+  <title>ww1cron</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon.png" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600&family=IM+Fell+English&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0e0b06;
+      --parchment: #c9a96e;
+      --parchment-dark: #8b6914;
+      --red: #8b1a1a;
+      --cream: #f0e6cc;
+      --ui-bg: rgba(14, 11, 6, 0.82);
+      --border: rgba(201, 169, 110, 0.35);
+      --entente: #6f9bd1;
+      --central: #c25a4a;
+      --neutral: #a8a08a;
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: 'Cinzel', serif;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* ── MAP ── */
+    #map-wrap {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      cursor: grab;
+    }
+    #map-wrap.grabbing { cursor: grabbing; }
+
+    /* The layer is sized in "map units" (the original 8809×5723 map),
+       so country coordinates stay the same even though the image files are smaller. */
+    #map-layer {
+      position: absolute;
+      top: 0; left: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+    .map-img {
+      position: absolute;
+      inset: 0;
+      width: 100%; height: 100%;
+      display: block;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      -webkit-touch-callout: none;
+      pointer-events: none;
+    }
+    .map-img.visible { opacity: 1; }
+
+    /* ── MARKERS ── */
+    #markers {
+      position: fixed; inset: 0;
+      pointer-events: none;
+      z-index: 6;
+      overflow: hidden;
+    }
+    .marker {
+      position: absolute;
+      top: 0; left: 0;
+      width: 30px; height: 30px;
+      margin: -15px 0 0 -15px;
+      padding: 0;
+      border: none;
+      background: none;
+      border-radius: 50%;
+      cursor: pointer;
+      pointer-events: auto;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.7));
+      transition: width 0.2s, height 0.2s, margin 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .marker img { width: 100%; height: 100%; display: block; pointer-events: none; }
+    .marker:hover, .marker.active {
+      width: 40px; height: 40px; margin: -20px 0 0 -20px;
+    }
+    .marker.active { filter: drop-shadow(0 0 8px rgba(240,200,120,0.9)); }
+
+    /* ── VIGNETTE ── */
+    #vignette {
+      position: fixed; inset: 0;
+      background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.75) 100%);
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    /* ── TOP BAR ── */
+    #top-bar {
+      position: fixed;
+      top: env(safe-area-inset-top, 0); left: 0; right: 0;
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      pointer-events: none;
+    }
+    #title-text {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      color: var(--parchment);
+      text-transform: uppercase;
+      opacity: 0.7;
+      text-shadow: 0 1px 8px rgba(0,0,0,0.8);
+    }
+
+    /* ── BOTTOM CONTROLS ── */
+    #controls {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      padding: 0 20px calc(28px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #type-toggle {
+      pointer-events: all;
+      background: var(--ui-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: border-color 0.2s, background 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #type-toggle:active { background: rgba(201,169,110,0.15); }
+    #type-icon { width: 18px; height: 18px; opacity: 0.85; }
+    #type-label {
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      color: var(--parchment);
+      text-transform: uppercase;
+    }
+
+    #year-nav {
+      pointer-events: all;
+      display: flex;
+      align-items: center;
+      background: var(--ui-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .year-btn {
+      width: 44px; height: 44px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      color: #4fc3f7;
+      font-size: 18px;
+      transition: background 0.15s;
+      -webkit-tap-highlight-color: transparent;
+      border: none;
+      background: transparent;
+      font-family: 'Cinzel', serif;
+    }
+    .year-btn:active { background: rgba(79,195,247,0.12); }
+    .year-btn:disabled { color: rgba(79,195,247,0.25); cursor: default; }
+    #year-sep-l, #year-sep-r { width: 1px; height: 24px; background: var(--border); flex-shrink: 0; }
+    #year-display {
+      width: 72px;
+      text-align: center;
+      font-family: 'IM Fell English', serif;
+      font-size: 22px;
+      color: var(--cream);
+      letter-spacing: 0.04em;
+      line-height: 44px;
+    }
+
+    /* ── LOADER ── */
+    #loader {
+      position: fixed; inset: 0;
+      background: var(--bg);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 16px;
+      z-index: 100;
+      transition: opacity 0.4s;
+    }
+    #loader.hidden { opacity: 0; pointer-events: none; }
+    #loader-title {
+      font-size: 15px;
+      letter-spacing: 0.3em;
+      color: var(--parchment);
+      text-transform: uppercase;
+    }
+    #loader-sub {
+      font-family: 'IM Fell English', serif;
+      font-size: 13px;
+      color: rgba(201,169,110,0.6);
+      letter-spacing: 0.1em;
+    }
+    #loader-bar-wrap {
+      width: 140px; height: 2px;
+      background: rgba(201,169,110,0.2);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    #loader-bar {
+      height: 100%;
+      width: 30%;
+      background: var(--parchment);
+      border-radius: 2px;
+      transition: width 0.3s;
+    }
+
+    /* ── LIST PANEL ── */
+    #list-panel {
+      position: fixed;
+      bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+      left: 20px;
+      width: 280px;
+      max-height: min(420px, calc(100vh - 160px));
+      background: var(--ui-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: none;
+      flex-direction: column;
+      z-index: 25;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+      touch-action: pan-y;
+    }
+    #list-panel.open { display: flex; }
+
+    #list-search {
+      padding: 10px;
+      background: rgba(0,0,0,0.2);
+      border: none;
+      border-bottom: 1px solid var(--border);
+      color: var(--cream);
+      font-family: 'Cinzel', serif;
+      font-size: 16px; /* 16px stops iPhone from zooming into the field */
+      border-radius: 8px 8px 0 0;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    #list-search::placeholder { color: #8b7355; font-size: 12px; }
+    #list-search:focus { outline: none; border-bottom-color: var(--parchment); }
+
+    #list-countries {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 4px 0;
+    }
+    .list-item {
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.2s;
+    }
+    .list-item:last-child { border-bottom: none; }
+    .list-item:hover { background: rgba(201,169,110,0.1); }
+
+    .list-flag { width: 30px; height: 30px; flex-shrink: 0; }
+    .list-flag img { width: 100%; height: 100%; display: block; }
+
+    .list-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .list-name {
+      font-size: 11px;
+      color: var(--cream);
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+    .side-tag {
+      font-family: 'Times New Roman', serif;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+    }
+    .side-entente { color: var(--entente); }
+    .side-central { color: var(--central); }
+    .side-neutral { color: var(--neutral); }
+    .list-empty {
+      padding: 14px 12px;
+      font-family: 'Times New Roman', serif;
+      font-size: 13px;
+      color: #8b7355;
+    }
+
+    #list-toggle {
+      position: fixed;
+      bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+      left: 20px;
+      width: 44px;
+      height: 44px;
+      background: var(--ui-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 24;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: all 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #list-toggle:active, #list-toggle.on { background: rgba(201,169,110,0.15); }
+
+    /* ── INFO POPUP ── */
+    #info-popup {
+      position: fixed;
+      bottom: calc(130px + env(safe-area-inset-bottom, 0px));
+      left: 50%;
+      transform: translateX(-50%) translateY(18px);
+      background: var(--ui-bg);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 2px solid var(--parchment);
+      border-radius: 8px;
+      padding: 18px 20px;
+      width: calc(100% - 24px);
+      max-width: 800px;
+      max-height: min(380px, calc(100vh - 200px));
+      overflow-y: auto;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+      z-index: 200;
+      opacity: 0;
+      pointer-events: none;
+      touch-action: pan-y;
+      transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.34, 1.3, 0.64, 1);
+    }
+    #info-popup.show {
+      opacity: 1;
+      pointer-events: all;
+      transform: translateX(-50%) translateY(0);
+    }
+    .info-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      padding: 0 28px 12px 0;
+    }
+    .info-flag { width: 46px; height: 46px; flex-shrink: 0; }
+    .info-flag img { width: 100%; height: 100%; display: block; }
+    .info-heading { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+    .info-title {
+      font-size: 16px;
+      color: var(--cream);
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+    .info-content {
+      color: #d8bd88;
+      font-size: 14px;
+      line-height: 1.55;
+      font-family: 'Times New Roman', serif;
+    }
+    .info-note {
+      margin-top: 8px;
+      font-family: 'Times New Roman', serif;
+      font-style: italic;
+      font-size: 12px;
+      color: #8b7355;
+    }
+    .wiki-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 14px;
+      padding: 7px 12px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      color: var(--parchment);
+      text-decoration: none;
+      font-size: 10px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      transition: background 0.2s;
+    }
+    .wiki-link:hover, .wiki-link:active { background: rgba(201,169,110,0.15); }
+    .info-close {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: none;
+      border: none;
+      color: var(--parchment);
+      font-size: 24px;
+      cursor: pointer;
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    @media (max-width: 768px) {
+      #list-panel { width: 250px; }
+      #info-popup { bottom: calc(126px + env(safe-area-inset-bottom, 0px)); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="loader">
+  <div id="loader-title">ww1cron</div>
+  <div id="loader-sub">1914 – 1918</div>
+  <div id="loader-bar-wrap"><div id="loader-bar"></div></div>
+</div>
+
+<!-- Map -->
+<div id="map-wrap">
+  <div id="map-layer">
+    <img class="map-img" id="img-a" alt="" draggable="false" />
+    <img class="map-img" id="img-b" alt="" draggable="false" />
+  </div>
+</div>
+
+<!-- Vignette -->
+<div id="vignette"></div>
+
+<!-- Flag markers on the map -->
+<div id="markers"></div>
+
+<!-- Top bar -->
+<div id="top-bar">
+  <span id="title-text">Birinci Dünya Savaşı</span>
+</div>
+
+<!-- Bottom controls -->
+<div id="controls">
+  <div id="type-toggle" role="button" aria-label="Harita türünü değiştir">
+    <svg id="type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round" style="color:var(--parchment)">
+      <path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6z"/>
+      <line x1="9" y1="3" x2="9" y2="18"/>
+      <line x1="15" y1="6" x2="15" y2="21"/>
+    </svg>
+    <span id="type-label">Ülke Sınırları</span>
+  </div>
+
+  <div id="year-nav">
+    <button class="year-btn" id="btn-prev" aria-label="Önceki yıl">&#8249;</button>
+    <div id="year-sep-l"></div>
+    <div id="year-display">1914</div>
+    <div id="year-sep-r"></div>
+    <button class="year-btn" id="btn-next" aria-label="Sonraki yıl">&#8250;</button>
+  </div>
+</div>
+
+<!-- List toggle -->
+<button id="list-toggle" aria-label="Ülke listesi">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:20px;height:20px;color:var(--parchment)">
+    <line x1="8" y1="6" x2="21" y2="6"></line>
+    <line x1="8" y1="12" x2="21" y2="12"></line>
+    <line x1="8" y1="18" x2="21" y2="18"></line>
+    <circle cx="4" cy="6" r="0.8" fill="currentColor"></circle>
+    <circle cx="4" cy="12" r="0.8" fill="currentColor"></circle>
+    <circle cx="4" cy="18" r="0.8" fill="currentColor"></circle>
+  </svg>
+</button>
+
+<!-- List panel -->
+<div id="list-panel">
+  <input id="list-search" type="text" placeholder="Ülke ara..." autocomplete="off" />
+  <div id="list-countries"></div>
+</div>
+
+<!-- Info popup -->
+<div id="info-popup" role="dialog" aria-live="polite">
+  <button class="info-close" aria-label="Kapat">×</button>
+  <div class="info-header">
+    <div class="info-flag"><img id="info-flag" src="" alt="" /></div>
+    <div class="info-heading">
+      <h2 class="info-title" id="info-title">Ülke Adı</h2>
+      <span class="side-tag" id="info-side"></span>
+    </div>
+  </div>
+  <div class="info-content" id="info-content"></div>
+  <div class="info-note" id="info-note"></div>
+  <a class="wiki-link" id="info-wiki" href="#" target="_blank" rel="noopener">
+    Wikipedia'da oku
+    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M14 3h7v7"/><path d="M10 14L21 3"/><path d="M21 14v7H3V3h7"/>
+    </svg>
+  </a>
+</div>
+
+<script>
+  // ── COUNTRIES ────────────────────────────────────────────────────────────────
+  // coords: where the map flies to (original 8809×5723 map units, null = not on this map)
+  // pin:    where the flag marker sits — an empty spot so it doesn't cover the map's labels
+  // side:   'entente' (İtilaf) | 'central' (İttifak) | 'neutral' (Tarafsız)
+  // wiki:   article searched on Turkish Wikipedia (opens directly if the title exists)
+  const COUNTRIES = [
+    {
+      name: 'Almanya',
+      flag: './flags/almanya.png',
+      coords: { x: 3267, y: 1686 },
+      pin: { x: 3180, y: 1860 },
+      side: 'central', sideText: 'İttifak Devletleri',
+      wiki: 'Alman İmparatorluğu',
+      info: 'Almanya, I. Dünya Savaşı’nda İttifak Devletleri’nin başlıca askeri gücüydü ve savaşın başlamasında belirleyici rol oynadı. Schlieffen Planı ile hızlıca Fransa’yı saf dışı bırakmayı hedefledi ancak bu plan başarısız oldu. Batı Cephesi’nde siper savaşlarının merkezinde yer aldı, Doğu Cephesi’nde ise Rus İmparatorluğu’na karşı önemli zaferler kazandı. Denizlerde İngiltere’ye karşı denizaltı savaşı yürüttü ve bu durum Birleşik Krallık ile gerilimi artırdı.'
+    },
+    {
+      name: 'Fransa',
+      flag: './flags/fransa.png',
+      coords: { x: 2748, y: 2050 },
+      pin: { x: 2720, y: 2240 },
+      side: 'entente', sideText: 'İtilaf Devletleri',
+      wiki: 'Fransa Üçüncü Cumhuriyeti',
+      info: 'Fransa, savaşın başından itibaren İtilaf Devletleri’nin önemli bir üyesiydi ve özellikle Batı Cephesi’nde Almanya’ya karşı yoğun savunma ve karşı saldırılar gerçekleştirdi. Verdun gibi büyük muharebelerde ağır kayıplar verdi ancak direnişini sürdürdü. Savaş boyunca İngiltere ve daha sonra ABD ile birlikte hareket ederek Almanya’yı yıprattı.'
+    },
+    {
+      name: 'Belçika',
+      flag: './flags/belcika.png',
+      coords: { x: 2860, y: 1735 },
+      pin: { x: 2890, y: 1790 },
+      side: 'entente', sideText: 'İtilaf Devletleri',
+      wiki: 'Belçika',
+      info: 'Belçika, savaşın başında tarafsız olmasına rağmen Almanya’nın Fransa’ya ulaşmak için ülkesini işgal etmesiyle savaşa dahil oldu. Belçika’nın direnişi Almanya’nın ilerlemesini yavaşlattı ve bu durum savaşın uzamasına katkı sağladı. Ülke büyük ölçüde işgal altında kaldı ve ciddi yıkıma uğradı.'
+    },
+    {
+      name: 'Birleşik Krallık',
+      flag: './flags/ingiltere.png',
+      coords: { x: 2341, y: 1502 },
+      pin: { x: 2460, y: 1650 },
+      side: 'entente', sideText: 'İtilaf Devletleri',
+      wiki: 'Büyük Britanya ve İrlanda Birleşik Krallığı',
+      info: 'Birleşik Krallık, İtilaf Devletleri’nin en güçlü üyelerinden biri olarak Almanya’ya karşı hem karada hem denizde mücadele etti. Donanmasıyla deniz üstünlüğünü sağladı ve Almanya’ya ekonomik abluka uyguladı. Aynı zamanda sömürgelerinden asker toplayarak savaş gücünü artırdı.'
+    },
+    {
+      name: 'Rus İmparatorluğu',
+      flag: './flags/rusya.png',
+      coords: { x: 4839, y: 1593 },
+      pin: { x: 4600, y: 1780 },
+      side: 'entente', sideText: 'İtilaf Devletleri (1917’ye kadar)',
+      wiki: 'Rus İmparatorluğu',
+      info: 'Rus İmparatorluğu, savaşın başında İtilaf Devletleri safında yer aldı ve Doğu Cephesi’nde Almanya ve Avusturya-Macaristan’a karşı savaştı. Başlangıçta bazı başarılar elde etse de ağır kayıplar ve ekonomik zorluklar nedeniyle iç karışıklıklar yaşadı. 1917’deki Bolşevik Devrimi sonrasında savaştan çekildi.'
+    },
+    {
+      name: 'Osmanlı İmparatorluğu',
+      flag: './flags/turkiye.png',
+      coords: { x: 4664, y: 2645 },
+      pin: { x: 4340, y: 2640 },
+      side: 'central', sideText: 'İttifak Devletleri',
+      wiki: 'Osmanlı İmparatorluğu',
+      info: 'Osmanlı İmparatorluğu, İttifak Devletleri safında savaşa katıldı ve birçok cephede mücadele etti. Çanakkale Cephesi’nde İtilaf Devletleri’ni durdurdu, Kafkasya’da Rusya’ya karşı savaştı ve Orta Doğu’da İngiliz kuvvetleriyle çatıştı. Savaş sonunda topraklarının büyük kısmını kaybetti.'
+    },
+    {
+      name: 'Avusturya-Macaristan İmparatorluğu',
+      flag: './flags/avusturya.png',
+      coords: { x: 3751, y: 1993 },
+      pin: { x: 3760, y: 1810 },
+      side: 'central', sideText: 'İttifak Devletleri',
+      wiki: 'Avusturya-Macaristan',
+      info: 'Avusturya-Macaristan İmparatorluğu, savaşın başlamasına doğrudan neden olan devlet olarak Sırbistan’a savaş ilan etti. Çok uluslu yapısı nedeniyle iç sorunlar yaşadı ve çeşitli cephelerde zorlandı. Almanya’nın desteğine rağmen savaş sonunda dağılmaya başladı.'
+    },
+    {
+      name: 'Sırbistan',
+      flag: './flags/sirbistan.png',
+      coords: { x: 3864, y: 2351 },
+      pin: { x: 3870, y: 2220 },
+      side: 'entente', sideText: 'İtilaf Devletleri',
+      wiki: 'Sırbistan Krallığı',
+      info: 'Sırbistan, savaşın çıkışında merkezi rol oynadı; Avusturya-Macaristan’ın veliahtının suikast sonucu öldürülmesi üzerine savaşın fitili ateşlendi. Sırbistan, Avusturya-Macaristan’a karşı direndi ancak daha sonra Almanya ve Bulgaristan’ın saldırılarıyla büyük kayıplar vererek geri çekilmek zorunda kaldı. Buna rağmen savaş boyunca İtilaf Devletleri’nin bir parçası olarak mücadele etti.'
+    },
+    {
+      name: 'İtalya',
+      flag: './flags/italya.png',
+      coords: { x: 3330, y: 2360 },
+      pin: { x: 3120, y: 2200 },
+      side: 'entente', sideText: 'İtilaf Devletleri (1915’ten itibaren)',
+      wiki: 'İtalya Krallığı',
+      info: 'İtalya, savaştan önce Almanya ve Avusturya-Macaristan ile Üçlü İttifak’ın üyesiydi ancak 1914’te tarafsız kaldı. 1915’te Londra Antlaşması ile kendisine toprak sözü verilince İtilaf Devletleri safına geçti ve Avusturya-Macaristan’a savaş ilan etti. Alp Dağları ve İsonzo Nehri boyunca ağır kayıplarla geçen muharebeler yaptı; 1917’de Kapori’de (Caporetto) büyük bir yenilgi aldı, 1918’de ise Vittorio Veneto’da kazandığı zaferle Avusturya-Macaristan’ın çöküşünü hızlandırdı.'
+    },
+    {
+      name: 'Bulgaristan',
+      flag: './flags/bulgaristan.png',
+      coords: { x: 4111, y: 2374 },
+      pin: { x: 4120, y: 2300 },
+      side: 'central', sideText: 'İttifak Devletleri (1915’ten itibaren)',
+      wiki: 'Bulgaristan Çarlığı',
+      info: 'Bulgaristan, Balkan Savaşları’nda kaybettiği toprakları geri alma umuduyla 1915 sonbaharında İttifak Devletleri safında savaşa girdi. Almanya ve Avusturya-Macaristan ile birlikte Sırbistan’ın işgaline katıldı, ardından Selanik Cephesi’nde İtilaf kuvvetlerine karşı savaştı. Eylül 1918’de cephesi yarılınca ateşkes imzalayarak savaştan çekilen ilk İttifak devleti oldu.'
+    },
+    {
+      name: 'Yunanistan',
+      flag: './flags/yunanistan.png',
+      coords: { x: 3915, y: 2650 },
+      pin: { x: 3900, y: 2560 },
+      side: 'entente', sideText: 'İtilaf Devletleri (1917’den itibaren)',
+      wiki: 'Yunanistan Krallığı',
+      info: 'Yunanistan’da savaşın başında Kral Konstantin tarafsızlıktan, Başbakan Venizelos ise İtilaf Devletleri’nin yanında savaşa girmekten yanaydı. Bu anlaşmazlık ülkeyi ikiye böldü ve Venizelos 1916’da Selanik’te ayrı bir hükümet kurdu. 1917’de Kral Konstantin tahttan çekilince Yunanistan resmen İtilaf safında savaşa girdi ve Selanik Cephesi’nde Bulgaristan’a karşı savaştı.'
+    },
+    {
+      name: 'Romanya',
+      flag: './flags/romanya.png',
+      coords: { x: 4179, y: 2196 },
+      pin: { x: 4210, y: 2080 },
+      side: 'entente', sideText: 'İtilaf Devletleri (1916’dan itibaren)',
+      wiki: 'Romanya Krallığı',
+      info: 'Romanya, 1916’da İtilaf Devletleri safında savaşa katıldı ve Avusturya-Macaristan’a karşı saldırıya geçti. Ancak kısa sürede Alman ve müttefik kuvvetler tarafından geri püskürtüldü ve ülkenin büyük kısmı işgal edildi. Savaşın sonlarına doğru tekrar toparlanarak İtilaf Devletleri’nin zaferine katkı sağladı.'
+    },
+    {
+      name: 'Senusiler',
+      flag: './flags/senusiler.png',
+      coords: { x: 3878, y: 3831 },
+      pin: { x: 3860, y: 3660 },
+      side: 'central', sideText: 'İttifak Devletleri yanlısı',
+      wiki: 'Senusi',
+      info: 'Senusiler, Kuzey Afrika’da Osmanlı ve Almanya ile iş birliği yaparak İngilizlere karşı mücadele etti. Özellikle Mısır ve Libya çevresinde İngiliz kuvvetlerine saldırılar düzenlediler. Bu faaliyetler, İngilizlerin bölgedeki askeri kaynaklarını bölmesine neden oldu.'
+    },
+    {
+      name: 'Cebel-i Şammar',
+      flag: './flags/sammar.png',
+      coords: { x: 5237, y: 3524 },
+      pin: { x: 5180, y: 3300 },
+      side: 'central', sideText: 'Osmanlı müttefiki',
+      wiki: 'Cebel-i Şammar Emirliği',
+      info: 'Cebel-i Şammar, merkezi Hail olan ve Reşidi hanedanı tarafından yönetilen bir Arap emirliğiydi. Savaş boyunca Osmanlı İmparatorluğu’nun müttefiki olarak kaldı ve Osmanlı’dan silah ve destek aldı. Arap Yarımadası’nda İngilizlerin desteklediği Suud ailesiyle rekabet etti; savaştan sonra 1921’de İbn Suud tarafından ele geçirildi.'
+    },
+    {
+      name: 'Necd ve Hasa Emirliği (Suudiler)',
+      flag: './flags/suudi.png',
+      coords: { x: 5530, y: 4062 },
+      pin: { x: 5480, y: 3810 },
+      side: 'entente', sideText: 'İngiliz himayesinde',
+      wiki: 'Necd ve Hasa Emirliği',
+      info: 'Abdülaziz bin Suud (İbn Suud) liderliğindeki bu emirlik, 1915’te imzaladığı Darin Antlaşması ile İngiliz himayesine girdi. Savaş boyunca İngiltere’den para ve silah yardımı aldı, ancak Osmanlı’ya karşı büyük bir cephe açmak yerine asıl olarak rakibi Cebel-i Şammar ile mücadele etti. Savaştan sonra gücünü artırarak bugünkü Suudi Arabistan’ın temelini attı.'
+    },
+    {
+      name: 'İran',
+      flag: './flags/iran.png',
+      coords: { x: 5899, y: 3151 },
+      pin: { x: 5900, y: 3390 },
+      side: 'neutral', sideText: 'Tarafsız',
+      wiki: 'Kaçar Hanedanı',
+      info: 'İran, savaş sırasında resmen tarafsız olmasına rağmen toprakları Rus, İngiliz ve Osmanlı kuvvetleri tarafından işgal edildi. Bu durum ülkenin iç istikrarını bozdu ve savaşın dolaylı etkilerini yoğun şekilde yaşamasına neden oldu.'
+    },
+    {
+      name: 'Britanya Hindistanı',
+      flag: './flags/hindistan.png',
+      coords: { x: 7439, y: 3817 },
+      pin: { x: 7100, y: 3540 },
+      side: 'entente', sideText: 'İtilaf Devletleri (Britanya’ya bağlı)',
+      wiki: 'Britanya Hindistanı',
+      info: 'Hindistan, Britanya yönetimi altında savaşa katıldı ve savaş boyunca bir milyondan fazla asker gönderdi. Hint birlikleri Batı Cephesi’nde, Mezopotamya’da, Filistin’de, Mısır’da ve Çanakkale’de savaştı. Mezopotamya’daki Kûtü’l-Amâre Kuşatması’nda (1916) Osmanlı kuvvetlerine teslim olan İngiliz-Hint ordusunun büyük kısmı Hint askerlerinden oluşuyordu.'
+    },
+    {
+      name: 'Çin',
+      flag: './flags/cin.png',
+      coords: { x: 8075, y: 2692 },
+      pin: { x: 8000, y: 3060 },
+      side: 'entente', sideText: 'İtilaf Devletleri (1917’den itibaren)',
+      wiki: 'Beiyang Hükûmeti',
+      info: 'Çin Cumhuriyeti, 1917’de Almanya ve Avusturya-Macaristan’a savaş ilan etti. Cepheye asker göndermek yerine yaklaşık 140 bin işçiyi Fransa ve Belçika’ya gönderdi; bu işçiler siper kazma, yük taşıma ve fabrika işlerinde çalıştı. Savaştan sonra Paris Barış Konferansı’nda Almanya’nın Çin’deki Şandong topraklarının Japonya’ya verilmesi büyük tepki doğurdu ve 1919’daki 4 Mayıs Hareketi’ne yol açtı.'
+    },
+    {
+      name: 'Amerika Birleşik Devletleri',
+      flag: './flags/abd.png',
+      coords: null,
+      side: 'entente', sideText: 'İtilaf tarafında (1917’den itibaren)',
+      wiki: 'Amerika Birleşik Devletleri',
+      note: 'ABD bu haritanın sınırları dışında kalıyor.',
+      info: 'ABD savaşın ilk yıllarında tarafsız kaldı. Almanya’nın sınırsız denizaltı savaşına yeniden başlaması ve Meksika’yı ABD’ye karşı savaşa çağıran Zimmermann Telgrafı’nın ortaya çıkması üzerine Nisan 1917’de Almanya’ya savaş ilan etti. Resmen İtilaf Devletleri’ne katılmadı, kendini “ortak güç” olarak tanımladı. 1918’de Batı Cephesi’ne gönderdiği yüz binlerce taze asker, savaşın İtilaf lehine sonuçlanmasında önemli rol oynadı. Başkan Wilson’ın 14 İlkesi savaş sonrası barış görüşmelerine yön verdi.'
+    }
+  ];
+
+  // ── CONFIG ───────────────────────────────────────────────────────────────────
+  const MAP_W = 8809, MAP_H = 5723;   // map units (original map size)
+  const YEARS = [1914, 1915, 1916, 1917, 1918];
+  const TYPES = ['country', 'alliance'];
+  const TYPE_LABELS = { country: 'Ülke Sınırları', alliance: 'İttifak Haritası' };
+  const MAP_DIR = './maps/';
+
+  // ── STATE ────────────────────────────────────────────────────────────────────
+  let yearIdx = 0;
+  let typeIdx = 0;
+  let scale = 1, minScale = 1, maxScale = 1;
+  let ox = 0, oy = 0;
+
+  const wrap      = document.getElementById('map-wrap');
+  const layer     = document.getElementById('map-layer');
+  const imgs      = [document.getElementById('img-a'), document.getElementById('img-b')];
+  let   activeImg = 0;
+  const markersEl = document.getElementById('markers');
+  const yearEl    = document.getElementById('year-display');
+  const typeLabel = document.getElementById('type-label');
+  const btnPrev   = document.getElementById('btn-prev');
+  const btnNext   = document.getElementById('btn-next');
+  const loader    = document.getElementById('loader');
+  const loaderBar = document.getElementById('loader-bar');
+  const popup     = document.getElementById('info-popup');
+  const listPanel = document.getElementById('list-panel');
+  const listToggle = document.getElementById('list-toggle');
+
+  layer.style.width  = MAP_W + 'px';
+  layer.style.height = MAP_H + 'px';
+
+  // ── HELPERS ──────────────────────────────────────────────────────────────────
+  const mapSrc = (year, type) => `${MAP_DIR}${year}_${type}.jpg`;
+  const wikiUrl = q => 'https://tr.wikipedia.org/w/index.php?search=' + encodeURIComponent(q) + '&go=Git';
+  const trLower = s => s.toLocaleLowerCase('tr-TR');
+
+  function computeScaleLimits() {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    minScale = Math.max(vw / MAP_W, vh / MAP_H);
+    // Image files are half the map size, so beyond 1.0 it only gets blurrier.
+    maxScale = Math.max(minScale * 3, 1.0);
+  }
+
+  function clampOffset(x, y, s) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const iw = MAP_W * s, ih = MAP_H * s;
+    const minX = iw > vw ? vw - iw : (vw - iw) / 2;
+    const minY = ih > vh ? vh - ih : (vh - ih) / 2;
+    const maxX = iw > vw ? 0 : (vw - iw) / 2;
+    const maxY = ih > vh ? 0 : (vh - ih) / 2;
+    return {
+      x: Math.min(maxX, Math.max(minX, x)),
+      y: Math.min(maxY, Math.max(minY, y))
+    };
+  }
+
+  function applyTransform(x, y, s) {
+    s = Math.min(Math.max(s, minScale), maxScale);
+    const c = clampOffset(x, y, s);
+    ox = c.x; oy = c.y; scale = s;
+    layer.style.transform = `matrix(${s},0,0,${s},${ox},${oy})`;
+    positionMarkers();
+  }
+
+  function fitToScreen() {
+    computeScaleLimits();
+    applyTransform((window.innerWidth - MAP_W * minScale) / 2,
+                   (window.innerHeight - MAP_H * minScale) / 2, minScale);
+  }
+
+  // ── MARKERS ──────────────────────────────────────────────────────────────────
+  const markerEls = [];
+
+  function buildMarkers() {
+    COUNTRIES.forEach(country => {
+      if (!country.coords) return;
+      const b = document.createElement('button');
+      b.className = 'marker';
+      b.title = country.name;
+      b.setAttribute('aria-label', country.name);
+      b.innerHTML = `<img src="${country.flag}" alt="" draggable="false">`;
+      b.addEventListener('click', e => { e.stopPropagation(); selectCountry(country); });
+      markersEl.appendChild(b);
+      markerEls.push({ el: b, country });
+    });
+  }
+
+  function positionMarkers() {
+    for (const m of markerEls) {
+      const p = m.country.pin || m.country.coords;
+      const x = ox + p.x * scale;
+      const y = oy + p.y * scale;
+      m.el.style.transform = `translate(${x}px, ${y}px)`;
+    }
+  }
+
+  function highlightMarker(country) {
+    markerEls.forEach(m => m.el.classList.toggle('active', m.country === country));
+  }
+
+  // ── MAP SWITCHING (crossfade between two images) ─────────────────────────────
+  let loadToken = 0;
+  let firstLoad = true;
+
+  function showMap(year, type) {
+    const token = ++loadToken;
+    const next = imgs[1 - activeImg];
+    const done = () => {
+      if (token !== loadToken) return;          // a newer click already won
+      next.classList.add('visible');
+      imgs[activeImg].classList.remove('visible');
+      activeImg = 1 - activeImg;
+      if (firstLoad) {
+        firstLoad = false;
+        loaderBar.style.width = '100%';
+        setTimeout(() => loader.classList.add('hidden'), 250);
+      }
+      preloadNeighbours();
+    };
+    next.onload = () => {
+      if (next.decode) next.decode().then(done, done); else done();
+    };
+    next.onerror = done;
+    next.src = mapSrc(year, type);
+  }
+
+  // Only fetch the maps you are likely to open next, not all ten at once.
+  const preloadCache = {};
+  function preloadNeighbours() {
+    const wanted = [
+      [YEARS[yearIdx - 1], TYPES[typeIdx]],
+      [YEARS[yearIdx + 1], TYPES[typeIdx]],
+      [YEARS[yearIdx], TYPES[1 - typeIdx]]
+    ];
+    wanted.forEach(([y, t]) => {
+      if (!y) return;
+      const key = y + '_' + t;
+      if (preloadCache[key]) return;
+      const i = new Image();
+      i.src = mapSrc(y, t);
+      preloadCache[key] = i;
+    });
+  }
+
+  function updateUI() {
+    const year = YEARS[yearIdx];
+    const type = TYPES[typeIdx];
+    yearEl.textContent = year;
+    typeLabel.textContent = TYPE_LABELS[type];
+    btnPrev.disabled = yearIdx === 0;
+    btnNext.disabled = yearIdx === YEARS.length - 1;
+    showMap(year, type);
+  }
+
+  function changeYear(d) {
+    const n = yearIdx + d;
+    if (n < 0 || n >= YEARS.length) return;
+    yearIdx = n; updateUI();
+  }
+
+  btnPrev.addEventListener('click', () => changeYear(-1));
+  btnNext.addEventListener('click', () => changeYear(1));
+  document.getElementById('type-toggle').addEventListener('click', () => {
+    typeIdx = (typeIdx + 1) % TYPES.length;
+    updateUI();
+  });
+
+  // ── TAPS ON THE MAP ──────────────────────────────────────────────────────────
+  let lastTap = 0;
+  function onMapTap() {
+    const now = Date.now();
+    if (now - lastTap < 300) {           // double tap → zoom back out
+      lastTap = 0;
+      animateTo((window.innerWidth - MAP_W * minScale) / 2,
+                (window.innerHeight - MAP_H * minScale) / 2, minScale, 500);
+      return;
+    }
+    lastTap = now;
+    closeInfo();
+    closeList();
+  }
+
+  // ── TOUCH: PAN & PINCH ───────────────────────────────────────────────────────
+  let lastTouches = null;
+  let panStart = null;
+  let isPinching = false;
+  let tapStart = null, tapMoved = false, hadPinch = false;
+
+  const touchDist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  const touchMid  = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
+
+  wrap.addEventListener('touchstart', e => {
+    e.preventDefault();
+    lastTouches = Array.from(e.touches);
+    if (e.touches.length === 1) {
+      isPinching = false;
+      panStart = { ox, oy, cx: e.touches[0].clientX, cy: e.touches[0].clientY };
+      tapStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      tapMoved = false; hadPinch = false;
+    } else if (e.touches.length === 2) {
+      isPinching = true; hadPinch = true;
+      panStart = null;
+    }
+    wrap.classList.add('grabbing');
+  }, { passive: false });
+
+  wrap.addEventListener('touchmove', e => {
+    e.preventDefault();
+    const touches = Array.from(e.touches);
+
+    if (tapStart && touches.length === 1 &&
+        Math.hypot(touches[0].clientX - tapStart.x, touches[0].clientY - tapStart.y) > 8) {
+      tapMoved = true;
+    }
+
+    if (touches.length === 1 && panStart && !isPinching) {
+      applyTransform(panStart.ox + touches[0].clientX - panStart.cx,
+                     panStart.oy + touches[0].clientY - panStart.cy, scale);
+
+    } else if (touches.length === 2 && lastTouches && lastTouches.length >= 2) {
+      isPinching = true;
+      const factor  = touchDist(touches[0], touches[1]) / touchDist(lastTouches[0], lastTouches[1]);
+      const prevMid = touchMid(lastTouches[0], lastTouches[1]);
+      const mid     = touchMid(touches[0], touches[1]);
+      const newScale = Math.min(Math.max(scale * factor, minScale), maxScale);
+      // Zoom toward the fingers and follow them, applied right away so no movement is lost
+      applyTransform(mid.x - (mid.x - ox) * (newScale / scale) + (mid.x - prevMid.x),
+                     mid.y - (mid.y - oy) * (newScale / scale) + (mid.y - prevMid.y),
+                     newScale);
+    }
+    lastTouches = touches;
+  }, { passive: false });
+
+  wrap.addEventListener('touchend', e => {
+    e.preventDefault();
+    lastTouches = Array.from(e.touches);
+    if (e.touches.length === 0) {
+      wrap.classList.remove('grabbing');
+      if (tapStart && !tapMoved && !hadPinch) onMapTap();
+      panStart = null; tapStart = null;
+      isPinching = false;
+    } else if (e.touches.length === 1) {
+      isPinching = false;
+      panStart = { ox, oy, cx: e.touches[0].clientX, cy: e.touches[0].clientY };
+    }
+  }, { passive: false });
+
+  // ── MOUSE: PAN & WHEEL ZOOM ──────────────────────────────────────────────────
+  let mouseDown = false, mStart = null, mMoved = false;
+
+  wrap.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    mouseDown = true; mMoved = false;
+    mStart = { ox, oy, cx: e.clientX, cy: e.clientY };
+    wrap.classList.add('grabbing');
+  });
+  window.addEventListener('mousemove', e => {
+    if (!mouseDown || !mStart) return;
+    if (Math.hypot(e.clientX - mStart.cx, e.clientY - mStart.cy) > 4) mMoved = true;
+    applyTransform(mStart.ox + e.clientX - mStart.cx, mStart.oy + e.clientY - mStart.cy, scale);
+  });
+  window.addEventListener('mouseup', () => {
+    if (mouseDown && !mMoved) onMapTap();
+    mouseDown = false; mStart = null;
+    wrap.classList.remove('grabbing');
+  });
+
+  wrap.addEventListener('wheel', e => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    const newScale = Math.min(Math.max(scale * factor, minScale), maxScale);
+    applyTransform(e.clientX - (e.clientX - ox) * (newScale / scale),
+                   e.clientY - (e.clientY - oy) * (newScale / scale), newScale);
+  }, { passive: false });
+
+  // ── KEYBOARD (computer) ──────────────────────────────────────────────────────
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') {
+      if (e.key === 'Escape') { closeList(); e.target.blur(); }
+      return;
+    }
+    if (e.key === 'ArrowLeft')  changeYear(-1);
+    if (e.key === 'ArrowRight') changeYear(1);
+    if (e.key === 'Escape') { closeInfo(); closeList(); }
+  });
+
+  // ── RESIZE ───────────────────────────────────────────────────────────────────
+  window.addEventListener('resize', () => {
+    computeScaleLimits();
+    applyTransform(ox, oy, scale);
+  });
+
+  // ── LIST ─────────────────────────────────────────────────────────────────────
+  function closeList() {
+    listPanel.classList.remove('open');
+    listToggle.classList.remove('on');
+  }
+
+  function initList() {
+    const listSearch = document.getElementById('list-search');
+    const listCountries = document.getElementById('list-countries');
+
+    listToggle.addEventListener('click', () => {
+      const open = listPanel.classList.toggle('open');
+      listToggle.classList.toggle('on', open);
+    });
+
+    function renderCountries(filter = '') {
+      listCountries.innerHTML = '';
+      const f = trLower(filter.trim());
+      const filtered = COUNTRIES.filter(c => trLower(c.name).includes(f));
+
+      if (!filtered.length) {
+        listCountries.innerHTML = '<div class="list-empty">Sonuç bulunamadı</div>';
+        return;
+      }
+      filtered.forEach(country => {
+        const item = document.createElement('div');
+        item.className = 'list-item';
+        item.innerHTML = `
+          <div class="list-flag"><img src="${country.flag}" alt=""></div>
+          <div class="list-text">
+            <div class="list-name">${country.name}</div>
+            <div class="side-tag side-${country.side}">${country.sideText}</div>
+          </div>`;
+        item.addEventListener('click', () => {
+          selectCountry(country);
+          closeList();
+        });
+        listCountries.appendChild(item);
+      });
+    }
+
+    listSearch.addEventListener('input', e => renderCountries(e.target.value));
+    renderCountries();
+  }
+
+  // ── ANIMATION & INFO ─────────────────────────────────────────────────────────
+  let animId = 0;
+  function animateTo(targetX, targetY, targetScale, duration, onDone) {
+    const id = ++animId;
+    const startX = ox, startY = oy, startScale = scale;
+    const startTime = performance.now();
+    const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+    function step(now) {
+      if (id !== animId) return;               // another animation started
+      const t = Math.min((now - startTime) / duration, 1);
+      const e = ease(t);
+      applyTransform(startX + (targetX - startX) * e,
+                     startY + (targetY - startY) * e,
+                     startScale + (targetScale - startScale) * e);
+      if (t < 1) requestAnimationFrame(step);
+      else if (onDone) onDone();
+    }
+    requestAnimationFrame(step);
+  }
+
+  function selectCountry(country) {
+    highlightMarker(country);
+    if (!country.coords) { showInfo(country); return; }
+    const s = Math.min(Math.max(minScale * 4, minScale), Math.min(maxScale, 0.9));
+    // keep the country a bit above the info card
+    const cy = window.innerHeight * 0.36;
+    animateTo(window.innerWidth / 2 - country.coords.x * s,
+              cy - country.coords.y * s, s, 900, () => showInfo(country));
+  }
+
+  function showInfo(country) {
+    document.getElementById('info-title').textContent = country.name;
+    document.getElementById('info-flag').src = country.flag;
+    const side = document.getElementById('info-side');
+    side.textContent = country.sideText;
+    side.className = 'side-tag side-' + country.side;
+    document.getElementById('info-content').textContent = country.info;
+    document.getElementById('info-note').textContent = country.note || '';
+    document.getElementById('info-wiki').href = wikiUrl(country.wiki);
+    popup.scrollTop = 0;
+    popup.classList.add('show');
+  }
+
+  function closeInfo() {
+    popup.classList.remove('show');
+    highlightMarker(null);
+  }
+  popup.querySelector('.info-close').addEventListener('click', closeInfo);
+
+  // ── INIT ─────────────────────────────────────────────────────────────────────
+  buildMarkers();
+  initList();
+  fitToScreen();
+  updateUI();
+  // Safety net: never leave the loading screen up forever
+  setTimeout(() => loader.classList.add('hidden'), 8000);
+</script>
+</body>
+</html>
